@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "../../utility/supabaseClient";
 import { useReactToPrint } from "react-to-print";
+import alteLogo from "../../assets/alte/altelogo.png";
 
 import "./style.css";
 
@@ -10,6 +11,7 @@ export default function SyllabusPdfExport() {
 
   const [formTitle, setFormTitle] = useState("");
   const [sections, setSections] = useState([]);
+  const [university, setUniversity] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -20,21 +22,24 @@ export default function SyllabusPdfExport() {
   ========================================= */
 
   const cloneSections = (data) => {
-    if (!Array.isArray(data)) {
-      return [];
-    }
+    if (!Array.isArray(data)) return [];
 
     return JSON.parse(JSON.stringify(data));
   };
+
+  /* =========================================
+     SECTION HELPERS
+  ========================================= */
+
+  const isCustomLayout = (section) =>
+    section?.type === "custom-layout" || section?.tableId === "custom-layout";
 
   /* =========================================
      GET COLUMN COUNT
   ========================================= */
 
   const getColumnCount = (section) => {
-    if (!section?.cells?.length) {
-      return 1;
-    }
+    if (!section?.cells?.length) return 1;
 
     let maxColumns = 1;
 
@@ -65,10 +70,6 @@ export default function SyllabusPdfExport() {
   const getColumnWidths = (section) => {
     const columnCount = getColumnCount(section);
 
-    /*
-     * Use saved widths from the builder.
-     */
-
     if (
       Array.isArray(section?.columnWidths) &&
       section.columnWidths.length === columnCount
@@ -76,24 +77,13 @@ export default function SyllabusPdfExport() {
       return section.columnWidths;
     }
 
-    /*
-     * Default:
-     *
-     * Column 1 = 30%
-     * Remaining columns = 70%
-     */
-
-    if (columnCount <= 1) {
-      return [100];
-    }
+    if (columnCount <= 1) return [100];
 
     const firstColumnWidth = 30;
     const remainingWidth = 100 - firstColumnWidth;
 
-    const otherColumnWidth = remainingWidth / (columnCount - 1);
-
     return Array.from({ length: columnCount }, (_, index) =>
-      index === 0 ? firstColumnWidth : otherColumnWidth,
+      index === 0 ? firstColumnWidth : remainingWidth / (columnCount - 1),
     );
   };
 
@@ -109,35 +99,18 @@ export default function SyllabusPdfExport() {
     }
 
     result.forEach((section) => {
+      if (isCustomLayout(section)) return;
+
       const sectionOverrides = overrides[section.id];
 
-      if (!sectionOverrides) {
-        return;
-      }
+      if (!sectionOverrides) return;
 
       Object.entries(sectionOverrides).forEach(([cellPosition, override]) => {
         const [rowIndex, cellIndex] = cellPosition.split("-").map(Number);
 
-        const targetSection = result.find((s) => s.id === section.id);
+        const targetCell = section.cells?.[rowIndex]?.[cellIndex];
 
-        const targetCell = targetSection?.cells?.[rowIndex]?.[cellIndex];
-
-        if (!targetCell) {
-          return;
-        }
-
-        /*
-         * Support both the old format:
-         *
-         * "0-1": "some text"
-         *
-         * and the newer object format:
-         *
-         * "0-1": {
-         *   value: "some text",
-         *   checked: true
-         * }
-         */
+        if (!targetCell) return;
 
         if (
           override &&
@@ -152,11 +125,6 @@ export default function SyllabusPdfExport() {
             targetCell.checked = override.checked;
           }
         } else {
-          /*
-           * Backwards compatibility with
-           * existing overrides.
-           */
-
           targetCell.value = override;
         }
       });
@@ -175,12 +143,6 @@ export default function SyllabusPdfExport() {
         setLoading(true);
         setError(null);
 
-        console.log("Export: fetching prof form:", syllabusId);
-
-        /* -----------------------------------------
-           1. GET PROFESSOR FORM
-        ----------------------------------------- */
-
         const { data: profForm, error: profFormError } = await supabase
           .from("prof_forms")
           .select("*")
@@ -195,45 +157,26 @@ export default function SyllabusPdfExport() {
           throw new Error("Professor syllabus not found.");
         }
 
-        console.log("Export: prof form:", profForm);
-
         setFormTitle(profForm.title || "Syllabus");
+        setUniversity(profForm.university || "");
 
         /* -----------------------------------------
-           2. IF CONTENT EXISTS, USE IT
+           USE SAVED PROFESSOR CONTENT
         ----------------------------------------- */
 
         if (Array.isArray(profForm.content) && profForm.content.length > 0) {
-          console.log("Export: using prof_forms.content");
-
-          /*
-           * IMPORTANT:
-           *
-           * This content already contains:
-           *
-           * - columnWidths
-           * - checkbox states
-           * - cell values
-           *
-           * so don't rebuild it.
-           */
-
           setSections(cloneSections(profForm.content));
-
           setLoading(false);
-
           return;
         }
 
         /* -----------------------------------------
-           3. GET INSTANCE USING origin_id
+           GET ORIGINAL INSTANCE
         ----------------------------------------- */
 
         if (!profForm.origin_id) {
           throw new Error("This professor form has no origin_id.");
         }
-
-        console.log("Export: fetching instance:", profForm.origin_id);
 
         const { data: instance, error: instanceError } = await supabase
           .from("syllabus_forms")
@@ -249,17 +192,15 @@ export default function SyllabusPdfExport() {
           throw new Error("Origin syllabus instance not found.");
         }
 
-        console.log("Export: instance:", instance);
+        setUniversity(profForm.university || instance.university || "");
 
         /* -----------------------------------------
-           4. GET MAIN SYLLABUS
+           GET MAIN SYLLABUS IF THIS IS AN INSTANCE
         ----------------------------------------- */
 
         let baseContent = instance.content || [];
 
         if (instance.syllabus_type === "instance" && instance.parent_id) {
-          console.log("Export: fetching main syllabus:", instance.parent_id);
-
           const { data: mainSyllabus, error: mainError } = await supabase
             .from("syllabus_forms")
             .select("content")
@@ -278,7 +219,7 @@ export default function SyllabusPdfExport() {
         }
 
         /* -----------------------------------------
-           5. APPLY INSTANCE OVERRIDES
+           APPLY OVERRIDES
         ----------------------------------------- */
 
         const resolvedContent = applyOverrides(
@@ -286,15 +227,11 @@ export default function SyllabusPdfExport() {
           instance.overrides || {},
         );
 
-        console.log("Export: resolved sections:", resolvedContent);
-
         setSections(resolvedContent);
         setLoading(false);
       } catch (err) {
         console.error("Export error:", err);
-
         setError(err.message || "Failed to load syllabus.");
-
         setLoading(false);
       }
     };
@@ -303,7 +240,6 @@ export default function SyllabusPdfExport() {
       fetchSyllabus();
     } else {
       setError("No syllabus ID provided.");
-
       setLoading(false);
     }
   }, [syllabusId]);
@@ -315,11 +251,222 @@ export default function SyllabusPdfExport() {
   const handlePrint = useReactToPrint({
     contentRef,
     documentTitle: formTitle || "syllabus",
-
     onAfterPrint: () => {
       console.log("Print done");
     },
   });
+
+  /* =========================================
+     RENDER CUSTOM CONTENT BLOCK
+  ========================================= */
+
+  const renderCustomBlock = (block, contentIndex) => {
+    if (!block) return null;
+
+    /* -----------------------------------------
+       TEXT BLOCK
+    ----------------------------------------- */
+
+    if (block.type === "text") {
+      return (
+        <div
+          key={block.id || contentIndex}
+          className="custom-layout-text-block"
+        >
+          {block.value || <em>&nbsp;</em>}
+        </div>
+      );
+    }
+
+    /* -----------------------------------------
+       NESTED TABLE BLOCK
+    ----------------------------------------- */
+
+    if (block.type === "table") {
+      return (
+        <div
+          key={block.id || contentIndex}
+          className="custom-layout-table-block"
+        >
+          <table className="syllabus-table custom-layout-nested-table">
+            {Array.isArray(block.columnWidths) &&
+              block.columnWidths.length > 0 && (
+                <colgroup>
+                  {block.columnWidths.map((width, index) => (
+                    <col key={index} style={{ width: `${width}%` }} />
+                  ))}
+                </colgroup>
+              )}
+
+            <tbody>
+              {(block.rows || []).map((row, rowIndex) => (
+                <tr
+                  key={rowIndex}
+                  style={{
+                    breakInside: "avoid",
+                    pageBreakInside: "avoid",
+                  }}
+                >
+                  {row.map((cell, colIndex) => (
+                    <td
+                      key={colIndex}
+                      rowSpan={cell.rowSpan || 1}
+                      colSpan={cell.colSpan || 1}
+                      className={`
+                        table-cell
+                        ${cell.isTitle ? "title-cell" : ""}
+                        ${cell.isSecondary ? "secondary-cell" : ""}
+                      `}
+                      style={{
+                        whiteSpace: "pre-wrap",
+                        overflowWrap: "anywhere",
+                        wordBreak: "break-word",
+                        boxSizing: "border-box",
+                        padding: "6px 8px",
+                        verticalAlign: "top",
+                      }}
+                    >
+                      {cell.isCheckbox ? (
+                        <div className="export-checkbox">
+                          <input
+                            type="checkbox"
+                            checked={cell.checked || false}
+                            readOnly
+                          />
+                        </div>
+                      ) : (
+                        cell.value || <em>&nbsp;</em>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  /* =========================================
+     RENDER CUSTOM SECTION
+  ========================================= */
+
+  const renderCustomSection = (section, sectionIndex) => {
+    return (
+      <div
+        key={section.id || sectionIndex}
+        className="export-custom-layout"
+        style={{
+          breakInside: "avoid",
+          pageBreakInside: "avoid",
+        }}
+      >
+        <table className="custom-layout-outer-table">
+          <tbody>
+            <tr>
+              {/* LEFT HEADER CELL */}
+
+              <td className="custom-layout-header-cell">
+                {section.header || <em>&nbsp;</em>}
+              </td>
+
+              {/* RIGHT CONTENT CELL */}
+
+              <td className="custom-layout-content-cell">
+                <div className="custom-layout-content-block">
+                  {(section.content || []).map((block, contentIndex) =>
+                    renderCustomBlock(block, contentIndex),
+                  )}
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
+  /* =========================================
+     RENDER NORMAL SECTION
+  ========================================= */
+
+  const renderNormalSection = (section, sectionIndex) => {
+    if (!section.cells?.length) return null;
+
+    const columnWidths = getColumnWidths(section);
+
+    return (
+      <table
+        className="syllabus-table"
+        key={section.id || sectionIndex}
+        style={{
+          width: "100%",
+          tableLayout: "fixed",
+          borderCollapse: "collapse",
+        }}
+      >
+        <colgroup>
+          {columnWidths.map((width, columnIndex) => (
+            <col key={columnIndex} style={{ width: `${width}%` }} />
+          ))}
+        </colgroup>
+
+        <tbody>
+          {section.cells.map((row, rowIndex) => (
+            <tr
+              key={rowIndex}
+              style={{
+                breakInside: "avoid",
+                pageBreakInside: "avoid",
+              }}
+            >
+              {row.map((cell, cellIndex) => (
+                <td
+                  key={cellIndex}
+                  rowSpan={cell.rowSpan || 1}
+                  colSpan={
+                    cell.isFullWidth
+                      ? section.cells[1]?.length || 1
+                      : cell.colSpan || 1
+                  }
+                  className={`
+                    table-cell
+                    ${cell.isTitle ? "title-cell" : ""}
+                    ${cell.isFullWidth ? "wide-cell" : ""}
+                    ${cell.isSecondary ? "secondary-cell" : ""}
+                    ${cell.isFullHeight ? "full-height-cell" : ""}
+                  `}
+                  style={{
+                    whiteSpace: "pre-wrap",
+                    wordBreak: "break-word",
+                    overflowWrap: "anywhere",
+                    boxSizing: "border-box",
+                    padding: "6px 8px",
+                    verticalAlign: "top",
+                  }}
+                >
+                  {cell.isCheckbox ? (
+                    <div className="export-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={cell.checked || false}
+                        readOnly
+                      />
+                    </div>
+                  ) : (
+                    cell.value || <em>&nbsp;</em>
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  };
 
   /* =========================================
      LOADING
@@ -342,12 +489,41 @@ export default function SyllabusPdfExport() {
   ========================================= */
 
   return (
-    <div style={{ padding: 40 }}>
+    <div className="export-screen">
       <button onClick={handlePrint} className="dwnld-btn">
         Download PDF
       </button>
 
       <div ref={contentRef} className="export-wrapper">
+        {/* =====================================
+            REPEATING ALTE HEADER
+        ===================================== */}
+
+        {university === "ALTE" && (
+          <div className="export-header">
+            <img src={alteLogo} alt="ALTE University" />
+          </div>
+        )}
+
+        {/* =====================================
+            REPEATING ALTE FOOTER
+        ===================================== */}
+
+        {university === "ALTE" && (
+          <div className="export-footer">
+            <span>
+              {" "}
+              COPYRIGHT © LLC ALTE UNIVERSITY. THE MATERIALS GIVEN IN THIS
+              SYLLABUS ARE INDICATED FOR PERSONAL AND EDUCATIONAL PURPOSES ONLY.
+              PRIOR WRITTEN PERMISSION MUST BE OBTAINED FROM LLC ALTE UNIVERSITY
+              FOR USE IN ANY ACADEMIC PROGRAM(S), TRAINING(S) OR/AND FOR OTHER
+              PURPOSES | ᲡᲐᲐᲕᲢᲝᲠᲝ ᲣᲤᲚᲔᲑᲐ © ᲨᲞᲡ ᲐᲚᲢᲔ ᲣᲜᲘᲕᲔᲠᲡᲘᲢᲔᲢᲘ - ᲡᲘᲚᲐᲑᲣᲡᲨᲘ
+              ᲛᲝᲪᲔᲛᲣᲚᲘ ᲛᲐᲡᲐᲚᲔᲑᲘ ᲛᲘᲗᲘᲗᲔᲑᲣᲚᲘᲐ ᲛᲮᲝᲚᲝᲓ ᲞᲘᲠᲐᲓᲘ ᲛᲝᲮᲛᲐᲠᲔᲑᲘᲡᲐ ᲓᲐ
+              ᲡᲐᲒᲐᲜᲛᲐᲜᲐᲗᲚᲔᲑᲚᲝ ᲛᲘᲖᲐᲜᲘᲡᲗᲕᲘᲡ.
+            </span>
+          </div>
+        )}
+
         {/* =====================================
             FIRST PAGE
         ===================================== */}
@@ -359,111 +535,18 @@ export default function SyllabusPdfExport() {
         </div>
 
         {/* =====================================
-            SYLLABUS
+            SYLLABUS PAGES
         ===================================== */}
 
         <div className="other-pages page">
-          {sections.map((section, sIdx) => {
-            if (!section.cells?.length) {
-              return null;
+          {sections.map((section, sectionIndex) => {
+            if (isCustomLayout(section)) {
+              if (!section.content?.length) return null;
+
+              return renderCustomSection(section, sectionIndex);
             }
 
-            const columnWidths = getColumnWidths(section);
-
-            return (
-              <table
-                className="syllabus-table"
-                key={section.id || sIdx}
-                style={{
-                  width: "100%",
-                  tableLayout: "fixed",
-                  borderCollapse: "collapse",
-                }}
-              >
-                {/* =================================
-                    COLUMN WIDTHS
-                ================================= */}
-
-                <colgroup>
-                  {columnWidths.map((width, columnIndex) => (
-                    <col
-                      key={columnIndex}
-                      style={{
-                        width: `${width}%`,
-                      }}
-                    />
-                  ))}
-                </colgroup>
-
-                <tbody>
-                  {section.cells.map((row, rIdx) => (
-                    <tr
-                      key={rIdx}
-                      style={{
-                        breakInside: "avoid",
-                        pageBreakInside: "avoid",
-                      }}
-                    >
-                      {row.map((cell, cIdx) => (
-                        <td
-                          key={cIdx}
-                          rowSpan={cell.rowSpan || 1}
-                          colSpan={
-                            cell.isFullWidth
-                              ? section.cells[1]?.length || 1
-                              : cell.colSpan || 1
-                          }
-                          className={`
-                                table-cell
-                                ${cell.isTitle ? "title-cell" : ""}
-                                ${cell.isFullWidth ? "wide-cell" : ""}
-                                ${cell.isSecondary ? "secondary-cell" : ""}
-                                ${cell.isFullHeight ? "full-height-cell" : ""}
-                              `}
-                          style={{
-                            whiteSpace: "pre-wrap",
-                            wordBreak: "break-word",
-                            overflowWrap: "break-word",
-                            boxSizing: "border-box",
-                            padding: "6px 8px",
-                            verticalAlign: "top",
-                          }}
-                        >
-                          {/* ===============================
-                                  CHECKBOX
-                              =============================== */}
-
-                          {cell.isCheckbox ? (
-                            <div
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                width: "100%",
-                                minHeight: "20px",
-                              }}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={cell.checked || false}
-                                readOnly
-                                style={{
-                                  width: "18px",
-                                  height: "18px",
-                                  margin: 0,
-                                }}
-                              />
-                            </div>
-                          ) : (
-                            cell.value || <em>&nbsp;</em>
-                          )}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            );
+            return renderNormalSection(section, sectionIndex);
           })}
         </div>
       </div>

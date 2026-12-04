@@ -1,22 +1,34 @@
+/* ==========================================
+   DOWNLOAD BUTTON
+========================================== */
+
 .dwnld-btn {
   width: 100%;
+  margin-bottom: 2rem;
+  padding: 10px 16px;
   background-color: #449df6;
   color: #fff;
-  margin-bottom: 2rem;
+  border: none;
   box-shadow: 2px 2px 2px #c2c2c2;
+  cursor: pointer;
 }
 
-/* === First Page === */
+/* ==========================================
+   FIRST PAGE
+========================================== */
+
 .first-page {
-  height: 297mm;
   width: 100%;
+  height: 297mm;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   padding: 0;
   margin: 0;
-  break-after: always;
+  break-after: page;
+  page-break-after: always;
 }
 
 .first-page img {
@@ -33,25 +45,25 @@
 }
 
 .form-title {
+  margin-top: 2rem;
   font-size: 2.5rem;
   text-align: center;
-  margin-top: 2rem;
 }
 
-/* === Tables === */
+/* ==========================================
+   NORMAL TABLES
+========================================== */
+
 .syllabus-table {
   width: 100%;
   border-collapse: collapse;
-  /* Don't break in middle of rows */
   break-inside: avoid;
-  /* modern */
-  break-inside: avoid;
-  /* fallback */
+  page-break-inside: avoid;
 }
 
 .table-cell {
-  border: 1px solid #000;
   padding: 5px;
+  border: 1px solid #000;
 }
 
 .title-cell {
@@ -62,41 +74,296 @@
   width: 100%;
 }
 
-/* Consistent layout for all content after the first page */
+/* ==========================================
+   SYLLABUS CONTENT
+========================================== */
+
 .other-pages {
-  padding: 5mm 15mm 15mm 15mm;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5mm 15mm 15mm;
+}
+
+/* ==========================================
+   CUSTOM LAYOUT
+========================================== */
+
+.export-custom-layout {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
   box-sizing: border-box;
 }
 
-@media all {
-  .page-break {
-    display: none;
-  }
+.export-custom-layout .custom-layout-outer-table {
+  width: 100%;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  border: 1px solid #000;
+  box-sizing: border-box;
 }
 
-@media print {
-
-  html,
-  body {
-    height: initial !important;
-    overflow: initial !important;
-    -webkit-print-color-adjust: exact;
-  }
+.export-custom-layout .custom-layout-outer-table > tbody > tr > td {
+  height: auto;
+  min-width: 0;
+  padding: 6px 8px;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  border: 1px solid #000;
+  box-sizing: border-box;
 }
 
-@media print {
-  .page-break {
-    margin-top: 1rem;
-    display: block;
-    page-break-before: auto;
-  }
+.export-custom-layout .custom-layout-header-cell {
+  width: 30%;
 }
+
+.export-custom-layout .custom-layout-content-cell {
+  width: 70%;
+  min-width: 0;
+  padding: 0 !important;
+  overflow: visible;
+}
+
+/* Custom content blocks */
+
+.export-custom-layout .custom-layout-content-block,
+.export-custom-layout .custom-layout-text-block,
+.export-custom-layout .custom-layout-table-block {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.export-custom-layout .custom-layout-text-block,
+.export-custom-layout .custom-layout-table-block {
+  margin-bottom: 8px;
+}
+
+.export-custom-layout .custom-layout-content-block > :last-child {
+  margin-bottom: 0;
+}
+
+/* Nested tables */
+
+.export-custom-layout .custom-layout-nested-table {
+  width: 100% !important;
+  max-width: 100% !important;
+  table-layout: fixed !important;
+  margin: 0;
+  border: 1px solid #000;
+  border-collapse: collapse;
+  box-sizing: border-box;
+}
+
+.export-custom-layout .custom-layout-nested-table td {
+  min-width: 0;
+  height: auto;
+  padding: 6px 8px;
+  vertical-align: top;
+  border: 1px solid #000;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  box-sizing: border-box;
+}
+
+/* ==========================================
+   CHECKBOXES
+========================================== */
+
+.export-checkbox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 20px;
+}
+
+.export-checkbox input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+/* ==========================================
+   HEADER / FOOTER DEFAULT
+========================================== */
+
+.export-header,
+.export-footer {
+  display: none;
+}
+
+/* ==========================================
+   PAGE SETTINGS
+========================================== */
 
 @page {
-  size: auto;
-  margin: 5mm;
+  size: A4;
+  margin: 40mm 15mm 25mm 15mm;
 }
 
-@page: first {
-  margin: 0;
+/* ==========================================
+   PRINT
+========================================== */
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .export-screen {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .dwnld-btn {
+    display: none !important;
+  }
+
+  .export-wrapper {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: visible !important;
+  }
+
+  /* --------------------------------------
+     REPEATING ALTE HEADER
+  -------------------------------------- */
+
+  .export-header {
+    display: block !important;
+    position: fixed !important;
+
+    top: 0 !important;
+    bottom: auto !important;
+    left: 0 !important;
+    right: 0 !important;
+
+    width: 100%;
+    height: 20mm;
+
+    margin: 0;
+    padding: 0;
+
+    box-sizing: border-box;
+    z-index: 1000;
+  }
+
+  .export-header img {
+    display: block;
+
+    width: 80mm !important;
+    height: auto !important;
+
+    max-width: 80mm !important;
+    max-height: 20mm !important;
+
+    margin: 0;
+    padding: 0;
+
+    object-fit: contain;
+    object-position: left top;
+  }
+
+  /* --------------------------------------
+     REPEATING FOOTER
+  -------------------------------------- */
+
+  .export-footer {
+    display: flex !important;
+    position: fixed !important;
+
+    top: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+
+    width: 100%;
+    min-height: 15mm;
+
+    justify-content: space-between;
+    align-items: center;
+
+    margin: 0;
+    padding: 3mm 0 0;
+
+    border-top: 1px solid #000;
+    box-sizing: border-box;
+
+    font-size: 12px;
+    font-weight: 600;
+    color: #000;
+
+    z-index: 1000;
+  }
+
+  /* --------------------------------------
+     PAGE LAYOUT
+  -------------------------------------- */
+
+  .first-page {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .other-pages {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: visible !important;
+  }
+
+  /* --------------------------------------
+     CUSTOM LAYOUT BORDERS
+  -------------------------------------- */
+
+  .export-custom-layout .custom-layout-outer-table,
+  .export-custom-layout .custom-layout-outer-table td,
+  .export-custom-layout .custom-layout-nested-table,
+  .export-custom-layout .custom-layout-nested-table td {
+    border: 1px solid #000 !important;
+  }
+
+  .export-custom-layout,
+  .export-custom-layout .custom-layout-outer-table {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* --------------------------------------
+     NORMAL TABLES
+  -------------------------------------- */
+
+  .syllabus-table {
+    width: 100%;
+    max-width: 100%;
+    border-collapse: collapse;
+  }
+
+  .syllabus-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* --------------------------------------
+     CHECKBOXES
+  -------------------------------------- */
+
+  input[type="checkbox"] {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
 }
