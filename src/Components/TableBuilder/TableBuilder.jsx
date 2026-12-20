@@ -243,32 +243,36 @@ export default function SyllabusBuilderModal({
     }
 
     if (initialData && initialData.syllabus_type === "instance") {
-      const parentContent = parentSyllabus?.content || [];
+      const parentContent = Array.isArray(parentSyllabus?.content)
+        ? parentSyllabus.content
+        : [];
+
+      const savedContent = Array.isArray(initialData.content)
+        ? cloneSections(initialData.content)
+        : [];
 
       const instanceContent = applyOverrides(
         parentContent,
         initialData.overrides || {},
       );
 
-      if (Array.isArray(initialData.content)) {
-        const savedContent = cloneSections(initialData.content);
+      // Prefer the complete saved instance.
+      // If it is empty, restore the parent template with overrides.
+      const contentToLoad =
+        savedContent.length > 0 ? savedContent : instanceContent;
 
-        savedContent.forEach((savedSection) => {
-          const overrideSection = instanceContent.find(
-            (section) => section.id === savedSection.id,
-          );
+      console.log("OPENING INSTANCE:", {
+        title: initialData.title,
+        instanceId: initialData.id,
+        parentId: initialData.parent_id,
+        savedSections: savedContent.length,
+        parentSections: parentContent.length,
+        loadedSections: contentToLoad.length,
+      });
 
-          if (overrideSection && Array.isArray(savedSection.columnWidths)) {
-            overrideSection.columnWidths = savedSection.columnWidths;
-          }
-        });
-
-        setSections(savedContent);
-      } else {
-        setSections(instanceContent);
-      }
-
+      setSections(cloneSections(contentToLoad));
       setFormTitle(initialData.title || "Subject Syllabus");
+
       return;
     }
 
